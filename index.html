@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>সরকারি বেঞ্চ | Ultimate System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Inter:wght@300;400;600;700&display=swap');
+        :root { --accent: #3b82f6; --bg-dark: #05070a; --card-bg: rgba(17, 25, 40, 0.75); }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: #f1f5f9; min-height: 100vh; overflow-x: hidden; }
+        h1, h2, h3 { font-family: 'Syne', sans-serif; }
+        .glass-panel { background: var(--card-bg); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 28px; }
+        .vip-gold { background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%); color: #000; box-shadow: 0 0 15px rgba(251, 191, 36, 0.3); }
+        .role-option:checked + label { background-color: var(--accent); color: white; border-color: var(--accent); }
+        .custom-scroll::-webkit-scrollbar { width: 5px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #3b82f6; border-radius: 10px; }
+        #toast { transition: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55); }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-[1400px] mx-auto">
+        <header class="flex flex-col md:flex-row justify-between items-center mb-10 gap-4">
+            <h1 class="text-5xl font-extrabold tracking-tighter text-white italic">সরকারি <span class="text-blue-500">বেঞ্চ</span></h1>
+            <div class="glass-panel px-6 py-3 border-l-4 border-l-blue-500">
+                <p id="currentDateDisplay" class="text-sm font-bold text-white tracking-widest uppercase"></p>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-8">
+            <aside class="lg:col-span-4">
+                <div class="glass-panel p-8 sticky top-8">
+                    <h2 id="formTitle" class="text-xl font-bold mb-6 flex items-center gap-3"><i class="fas fa-fingerprint text-blue-500"></i> Member Access</h2>
+                    <div class="space-y-5">
+                        <input type="hidden" id="editMemberId">
+                        <input type="text" id="mName" placeholder="Name" class="w-full bg-slate-900 border border-slate-700 rounded-2xl px-5 py-4 outline-none focus:border-blue-500 transition-all">
+                        <input type="text" id="mID" placeholder="Unique ID" class="w-full bg-slate-900 border border-slate-700 rounded-2xl px-5 py-4 outline-none focus:border-blue-500 transition-all">
+                        <div class="grid grid-cols-2 gap-2 h-44 overflow-y-auto pr-2 custom-scroll" id="roleContainer"></div>
+                        <button onclick="saveMember()" id="actionBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-5 rounded-2xl shadow-xl uppercase tracking-widest transition-all">Initialize Member</button>
+                    </div>
+                </div>
+            </aside>
+
+            <section class="lg:col-span-8">
+                <div class="glass-panel overflow-hidden h-full">
+                    <div class="p-6 bg-white/5 border-b border-white/5 flex justify-between items-center"><h3 class="font-bold text-lg">System Ledger</h3></div>
+                    <div class="overflow-x-auto h-[550px] custom-scroll">
+                        <table class="w-full">
+                            <thead class="sticky top-0 bg-[#0c1322] z-10 border-b border-white/5">
+                                <tr class="text-left text-gray-500 text-[10px] uppercase tracking-widest">
+                                    <th class="p-6">User & History</th>
+                                    <th class="p-6">Roles</th>
+                                    <th class="p-6">Streak</th>
+                                    <th class="p-6 text-center">Protocol</th>
+                                </tr>
+                            </thead>
+                            <tbody id="memberTable" class="divide-y divide-white/5"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <section class="glass-panel p-8">
+            <h3 class="text-xl font-bold mb-4 uppercase text-blue-500 tracking-tighter">Performance Curve</h3>
+            <div class="h-[300px]"><canvas id="mainChart"></canvas></div>
+        </section>
+    </div>
+
+    <div id="toast" class="fixed bottom-10 left-1/2 transform -translate-x-1/2 opacity-0 translate-y-20 glass-panel px-8 py-4 border border-blue-500 z-[100] flex items-center gap-3 shadow-2xl">
+        <div class="bg-blue-600 p-1 rounded-full"><i class="fas fa-check text-white text-xs"></i></div>
+        <p id="toastMsg" class="font-bold text-sm tracking-wide"></p>
+    </div>
+
+    <script>
+        const ROLES_LIST = ["OWNER 👑", "FOUNDERS", "CEO", "OWNER ASSISTANT", "ADMIN", "ADMIN ASSISTANT", "MANAGER", "HEAD STAFF", "STAFF", "HEAD ADMIN", "VIP", "SECURITY", "BODYGUARD", "EARLY BIRD", "MY STAFF", "ON TRAINING", "MEMBERS"];
+        let members = JSON.parse(localStorage.getItem('sb_v4_members')) || [];
+        let weeklyStats = JSON.parse(localStorage.getItem('sb_v4_stats')) || [0, 0, 0, 0, 0, 0, 0];
+        let editModeId = null;
+
+        document.getElementById('currentDateDisplay').innerText = new Date().toLocaleDateString('en-GB');
+
+        const roleContainer = document.getElementById('roleContainer');
+        ROLES_LIST.forEach(role => {
+            roleContainer.innerHTML += `<input type="checkbox" id="r-${role}" value="${role}" class="hidden role-option"><label for="r-${role}" class="block border border-slate-700 bg-slate-900/50 p-2 rounded-xl text-[9px] font-bold text-center cursor-pointer hover:border-blue-500 transition-all uppercase select-none">${role}</label>`;
+        });
+
+        const ctx = document.getElementById('mainChart').getContext('2d');
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: { labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], datasets: [{ data: weeklyStats, borderColor: '#3b82f6', borderWidth: 4, fill: true, backgroundColor: 'rgba(59, 130, 246, 0.05)', tension: 0.4 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { display: false } } }
+        });
+
+        function saveMember() {
+            const name = document.getElementById('mName').value;
+            const id = document.getElementById('mID').value;
+            const selectedRoles = Array.from(document.querySelectorAll('.role-option:checked')).map(cb => cb.value);
+            if (!name || !id || selectedRoles.length === 0) return alert("All fields mandatory!");
+
+            if (editModeId) {
+                const m = members.find(m => m.id === editModeId);
+                m.name = name; m.id = id; m.roles = selectedRoles;
+                showToast(`System Updated: ${name} updated.`);
+                editModeId = null;
+            } else {
+                members.push({ id, name, roles: selectedRoles, streak: 0, history: [] });
+                showToast(`System Updated: ${name} added.`);
+            }
+            syncAndRender();
+            clearForm();
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            document.getElementById('toastMsg').innerText = msg;
+            t.classList.replace('opacity-0', 'opacity-100');
+            t.classList.replace('translate-y-20', 'translate-y-0');
+            setTimeout(() => { t.classList.replace('opacity-100', 'opacity-0'); t.classList.replace('translate-y-0', 'translate-y-20'); }, 3000);
+        }
+
+        function markAttendance(id, present) {
+            const m = members.find(m => m.id === id);
+            const date = new Date().toLocaleDateString('en-GB');
+            const dayIndex = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
+
+            if (present) {
+                m.streak++;
+                if (!m.history.includes(date)) m.history.push(date);
+                weeklyStats[dayIndex]++;
+                if (m.streak >= 7 && !m.roles.includes("VIP")) m.roles.push("VIP");
+            } else {
+                m.streak = Math.max(0, m.streak - 1); // logic: 5 din thakle 4 hobe (1 kome jabe)
+            }
+            syncAndRender();
+        }
+
+        function syncAndRender() {
+            localStorage.setItem('sb_v4_members', JSON.stringify(members));
+            localStorage.setItem('sb_v4_stats', JSON.stringify(weeklyStats));
+            chart.update();
+            renderTable();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('memberTable');
+            tbody.innerHTML = '';
+            members.forEach(m => {
+                const rolesHtml = m.roles.map(r => `<span class="px-2 py-0.5 rounded text-[8px] font-bold ${r === 'VIP' ? 'vip-gold' : 'bg-slate-800 text-gray-400'} uppercase mr-1">${r}</span>`).join('');
+                const historyHtml = m.history.length > 0 ? m.history.slice(-3).map(h => `<span class="text-[8px] text-blue-400 border border-blue-900 px-1 rounded mr-1">${h}</span>`).join('') : '<span class="text-[8px] text-gray-600 italic">No history</span>';
+
+                tbody.innerHTML += `
+                    <tr class="hover:bg-white/[0.02] transition-all">
+                        <td class="p-6">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center font-black">${m.name[0]}</div>
+                                <div>
+                                    <p class="text-sm font-bold uppercase">${m.name} <i class="fas fa-check-circle text-blue-500 text-[10px]"></i></p>
+                                    <div class="mt-1 flex flex-wrap gap-1">${historyHtml}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="p-6"><div class="flex flex-wrap gap-1 max-w-[200px]">${rolesHtml}</div></td>
+                        <td class="p-6">
+                            <span class="text-xs font-bold text-orange-400">${m.streak} Day 🔥</span>
+                            <div class="w-20 h-1 bg-slate-800 rounded-full mt-1 overflow-hidden"><div class="bg-orange-500 h-full" style="width: ${(m.streak/7)*100}%"></div></div>
+                        </td>
+                        <td class="p-6">
+                            <div class="flex flex-col gap-2">
+                                <div class="flex gap-1">
+                                    <button onclick="markAttendance('${m.id}', true)" class="flex-1 bg-green-500/10 hover:bg-green-500 text-green-500 hover:text-white py-2 rounded-xl text-[9px] font-bold uppercase transition-all">Present</button>
+                                    <button onclick="markAttendance('${m.id}', false)" class="flex-1 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white py-2 rounded-xl text-[9px] font-bold uppercase transition-all">Absent</button>
+                                </div>
+                                <button onclick="editMember('${m.id}')" class="w-full bg-slate-900 text-gray-400 py-1.5 rounded-xl text-[9px] font-bold transition-all uppercase border border-slate-700">Modify</button>
+                            </div>
+                        </td>
+                    </tr>`;
+            });
+        }
+
+        function editMember(id) {
+            const m = members.find(m => m.id === id);
+            document.getElementById('mName').value = m.name;
+            document.getElementById('mID').value = m.id;
+            editModeId = id;
+            document.querySelectorAll('.role-option').forEach(cb => cb.checked = m.roles.includes(cb.value));
+            document.getElementById('actionBtn').innerText = "Update System Data";
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function clearForm() {
+            document.getElementById('mName').value = ''; document.getElementById('mID').value = '';
+            document.querySelectorAll('.role-option').forEach(cb => cb.checked = false);
+            document.getElementById('actionBtn').innerText = "Initialize Member";
+        }
+
+        renderTable();
+    </script>
+</body>
+</html>
